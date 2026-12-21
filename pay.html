@@ -52,6 +52,22 @@
     </div>
   </div>
 
+  <!-- The status is uncertain: do not suggest that a payment succeeded or failed. -->
+  <div id="alreadyStartedState" role="status" aria-live="polite" class="bg-white w-full max-w-[480px] rounded-xl shadow-2xl overflow-hidden border border-gray-100 hidden">
+    <div class="bg-[#0b1a38] text-white p-6 flex items-center justify-between">
+      <span class="font-extrabold text-sm uppercase tracking-widest text-[#f68b1e]">Valmont-Pay</span>
+      <span class="text-xs text-gray-400 font-bold">Payment update</span>
+    </div>
+    <div class="p-8 text-center">
+      <div aria-hidden="true" class="h-16 w-16 bg-orange-50 text-[#f68b1e] rounded-full flex items-center justify-center text-3xl font-black mx-auto mb-4">!</div>
+      <h2 class="text-xl font-black text-gray-800 mb-3">Let's check your payment</h2>
+      <p class="text-gray-600 font-medium text-sm leading-relaxed">This payment may have already been started. For your security, please contact the person who sent you this payment link to confirm its status before trying again.</p>
+      <p class="text-gray-400 text-xs mt-4">Thank you for your patience.</p>
+      <p class="text-[11px] text-gray-400 font-semibold mt-5">Reference to share with the link sender: <span id="alreadyStartedReference" class="font-mono text-gray-600 break-all">—</span></p>
+      <p class="text-[11px] text-gray-400 mt-6">You may close this page.</p>
+    </div>
+  </div>
+
   <!-- Declined State — shown when the gateway refuses the payment.
        The gateway's own wording is echoed VERBATIM (the customer will be asked
        for it by their bank, and the merchant needs it to look the attempt up),
@@ -880,6 +896,11 @@
           openEmbeddedCheckout(gatewayAccessCode, reference);
         } else if (data.code === 'PAYMENT_ALREADY_COMPLETED') {
           confirmPaymentOnPage(reference);
+        } else if (data.code === 'REFERENCE_ALREADY_USED') {
+          document.getElementById('alreadyStartedReference').textContent = reference || 'Unavailable';
+          document.getElementById('paymentCard').classList.add('hidden');
+          document.getElementById('alreadyStartedState').classList.remove('hidden');
+          window.scrollTo(0, 0);
         } else {
           alert(data.message || data.error || 'Unable to start secure checkout. Please try again.');
           resetPayButton();

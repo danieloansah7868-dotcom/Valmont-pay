@@ -183,7 +183,7 @@ export default async function handler(req, res) {
         console.warn('[INIT-PAYMENT] Duplicate status could not be checked:', error.message);
       }
       return res.status(409).json({ success: false, code: 'REFERENCE_ALREADY_USED', reference,
-        error: 'This payment link was already started. Do not pay again yet. Ask the merchant to check the payment status with Paystack before sending a new link.' });
+        error: 'This payment may have already been started. For your security, please contact the person who sent you this payment link to confirm its status before trying again. Thank you for your patience.' });
     }
 
     // Paystack returned an error
