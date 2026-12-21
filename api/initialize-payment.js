@@ -5,7 +5,7 @@ import legacyLinkPolicy from '../lib/legacy-link-policy.js';
 import tenantRegistry from '../lib/tenants.js';
 import paystackCredentials from '../lib/paystack-credentials.js';
 
-const { initializePayment, generateReference } = paystack;
+const { initializePayment, verifyPaymentWithKey, generateReference } = paystack;
 const { publicBaseUrl } = baseUrlModule;
 const { resolvePaymentLink } = paymentLinkStore;
 const { legacyAmountUrlAllowed, legacyRejectionPayload, refererIsLegacyAmountUrl } = legacyLinkPolicy;
@@ -139,6 +139,13 @@ export default async function handler(req, res) {
     });
 
     if (data.status) {
+      if (accessCode && data.data && data.data.access_code && (data.data.reference || reference) === reference) {
+        const saved = await paymentLinkStore.saveGatewayCheckout({
+          accessCode, reference, gatewayAccessCode: data.data.access_code,
+          authorizationUrl: data.data.authorization_url
+        });
+        if (!saved.ok) console.warn('[INIT-PAYMENT] Could not save checkout for retry:', saved.reason);
+      }
       // Success - return the payment URL with all necessary params for checkout
       return res.status(200).json({
         success: true,
@@ -161,6 +168,22 @@ export default async function handler(req, res) {
             : data.data.authorization_url
         }
       });
+    }
+
+    // Never create another reference automatically. A duplicate may already
+    // have been paid, or another checkout may still be in progress.
+    if (/duplicate.*(?:transaction.*)?reference/i.test(String(data.message || ''))) {
+      try {
+        const checked = await verifyPaymentWithKey(reference, paystackCredentials.chargeSecret(chargeTenant));
+        if (checked && checked.status && checked.data && checked.data.reference === reference && checked.data.status === 'success') {
+          return res.status(409).json({ success: false, code: 'PAYMENT_ALREADY_COMPLETED', reference,
+            error: 'This payment may already be complete. Checking its status.' });
+        }
+      } catch (error) {
+        console.warn('[INIT-PAYMENT] Duplicate status could not be checked:', error.message);
+      }
+      return res.status(409).json({ success: false, code: 'REFERENCE_ALREADY_USED', reference,
+        error: 'This payment link was already started. Do not pay again yet. Ask the merchant to check the payment status with Paystack before sending a new link.' });
     }
 
     // Paystack returned an error

@@ -148,6 +148,9 @@ console.log('\n# lib/payment-link-store.js');
   check(resolved.payment && resolved.source === 'supabase', 'resolve falls back to Supabase');
   check(resolved.payment.email === 'client@example.com', 'resolved payment is complete');
   check(accessCodeStore.peekAccessCode('ac_resolve1') !== null, 'resolve rehydrates the hot cache');
+  stub.table.get('ac_resolve1').paystack_access_code = 'gateway-from-another-instance';
+  const refreshed = await resolvePaymentLink('ac_resolve1', { client: stub, fresh: true });
+  check(refreshed.payment.paystack_access_code === 'gateway-from-another-instance', 'fresh resolve sees checkout saved by another instance');
 
   const missing = await resolvePaymentLink('ac_nope', { client: stub });
   check(missing.payment === null, 'unknown codes resolve to null');
