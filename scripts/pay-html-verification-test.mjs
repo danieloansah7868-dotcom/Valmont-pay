@@ -80,6 +80,26 @@ for (const body of [verified, { status: true, data: { reference, status: 'succes
   }
 }
 
+// A previously started reference gets a friendly, non-committal page instead
+// of a browser alert or a second checkout. The seller gets the real reference.
+{
+  const page = loadPayHtml({
+    url: 'https://valmontpay.app/pay.html?access_code=ac_verify_test',
+    fetch: async url => {
+      if (url.includes('/api/transaction/access/')) return { ok: true, json: async () => ({ status: true, data: payment }) };
+      if (url === '/api/initialize-payment') return { ok: false, json: async () => ({ success: false, code: 'REFERENCE_ALREADY_USED', reference }) };
+      throw new Error(`Unexpected request: ${url}`);
+    }
+  });
+  await page.load();
+  await page.call('payWithValmontPay()');
+  assert.equal(page.document.getElementById('alreadyStartedState').visible, true);
+  assert.equal(page.document.getElementById('paymentCard').visible, false);
+  assert.equal(page.document.getElementById('successState').visible, false);
+  assert.equal(page.document.getElementById('alreadyStartedReference').textContent, reference);
+  assert.equal(page.alerts.length, 0);
+}
+
 // Concurrent taps on Check status must not duplicate requests.
 let release;
 let requests = 0;
