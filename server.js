@@ -107,14 +107,17 @@ app.post('/api/v1/transaction/initialize', rateLimit.limit('link-generate', {
   // ──────────────────────────────────────────────────────────────────
   const reference = generateReference();
   const origin = baseUrl(req);
-  const merchantKey = String(merchant || 'valmont-electricals').toLowerCase();
-  const matchedTenant = tenants.getTenant(merchantKey);
+  const merchantKey = String(merchant || 'Valmont-Pay').trim().toLowerCase();
+  // Manual Valmont Pay links use the platform Paystack account, not an
+  // unrelated tenant's credentials, settlement subaccount or webhook.
+  const isPlatformLink = merchantKey === 'valmont-pay';
+  const matchedTenant = isPlatformLink ? null : tenants.getTenant(merchantKey);
   // Infrastructure/routing falls back to the default tenant when the typed
   // name is not a tenant key — but the BRANDING the customer sees must be
   // what the operator typed. Previously "Daniel" silently displayed as
   // "Valmont Electricals" because the fallback tenant's display_name won.
-  const tenant = matchedTenant || tenants.getTenant('valmont-electricals');
-  const displayName = matchedTenant
+  const tenant = isPlatformLink ? null : (matchedTenant || tenants.getTenant('valmont-electricals'));
+  const displayName = isPlatformLink ? 'Valmont-Pay' : matchedTenant
     ? matchedTenant.display_name
     : (merchant ? String(merchant).trim() : '') || (tenant && tenant.display_name) || 'Valmont-Pay';
 
@@ -816,9 +819,11 @@ app.get('/api/transactions', requireAdmin, async (req, res) => {
   }
   for (const row of result.transactions) byReference.set(row.reference, row);
 
-  const payload = transactionStore.buildLedgerPayload([...byReference.values()]);
+  const links = await require('./lib/dashboard-links').mergeDashboardLinks([...byReference.values()]);
+  const payload = transactionStore.buildLedgerPayload(links.transactions);
 
   return res.status(200).json({
+    warning: links.warning,
     success: true,
     status: true,
     source: 'supabase',

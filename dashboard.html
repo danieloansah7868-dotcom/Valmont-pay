@@ -125,7 +125,7 @@
           </div>
           <div>
             <label class="block text-[10px] font-black uppercase text-gray-400 mb-1.5">Merchant Name</label>
-            <input id="initMerchant" type="text" placeholder="Enter merchant name" value="" class="w-full bg-[#050d24] border border-[#142850] p-2.5 rounded-[4px] text-[13px] text-white outline-none focus:border-[#f68b1e]" />
+            <input id="initMerchant" type="text" value="Valmont-Pay" readonly class="w-full bg-[#050d24] border border-[#142850] p-2.5 rounded-[4px] text-[13px] text-white outline-none" />
           </div>
           <button type="submit" class="bg-[#f68b1e] hover:bg-orange-600 text-white font-black text-[12px] uppercase py-3 rounded-[4px] transition tracking-wider shadow">
             Generate link
@@ -224,6 +224,8 @@
         <span class="text-[10px] text-gray-400 font-extrabold uppercase tracking-wider" id="ledgerCount">0 Transactions logged</span>
       </div>
 
+      <p class="text-xs text-gray-400 mb-3">All businesses are shown. Pending links are not proof of payment; check Paystack for the latest status. Paystack-only transactions may not appear here.</p>
+      <p id="linkWarning" class="hidden text-xs text-amber-300 mb-3"></p>
       <!-- Table Header -->
       <div class="grid grid-cols-5 gap-4 text-[10px] text-gray-400 font-extrabold uppercase tracking-wider border-b border-[#142850] pb-2.5 px-3">
         <span>Reference</span>
@@ -363,18 +365,38 @@
       }
 
       emptyState.classList.add('hidden');
-      ledgerRows.innerHTML = transactions.map(t => `
+      ledgerRows.innerHTML = transactions.map((t, index) => `
         <div class="grid grid-cols-5 gap-4 py-3.5 px-3 items-center border-b border-[#142850]/50 hover:bg-[#0d1e3d]/30 transition duration-150">
-          <span class="font-black text-gray-300">${escapeHtml(t.reference)}</span>
+          <span class="font-black text-gray-300 break-all">${escapeHtml(t.reference)}<span class="block text-[10px] font-semibold text-gray-400 mt-1">${escapeHtml(t.merchant || 'Valmont-Pay')}</span></span>
           <span class="text-gray-400 truncate">${escapeHtml(t.customer)}</span>
           <span class="font-bold text-gray-200">GH\u20b5 ${formatMoney(t.amount)}</span>
           <span class="text-gray-400 font-semibold">${escapeHtml(t.channel)}</span>
           <div class="text-right">
             <span class="inline-block px-2.5 py-0.5 rounded-[4px] text-[10px] font-black border uppercase ${statusClassFor(t.status)}">${escapeHtml(t.status)}</span>
             ${renderFailureReason(t)}
+            ${t.has_link ? `<button type="button" onclick="checkLinkStatus(${index})" class="block ml-auto mt-1 text-[10px] text-orange-300 underline">Check Paystack</button>` : ''}
           </div>
         </div>
       `).join('');
+    }
+
+    async function checkLinkStatus(index) {
+      const transaction = transactions[index];
+      if (!transaction || !transaction.reference) return;
+      const query = new URLSearchParams({ reference: transaction.reference });
+      if (transaction.tenant_key) query.set('merchant', transaction.tenant_key);
+      try {
+        const response = await adminFetch('/api/verify-payment?' + query.toString());
+        const result = await response.json();
+        if (!response.ok || result.status !== true || !result.summary) {
+          alert('Paystack could not confirm this link yet. It may not have been opened. Check Paystack directly.');
+          return;
+        }
+        alert('Paystack status: ' + result.summary.status + '. Only a successful payment is paid.');
+        await fetchDashboardData();
+      } catch (_) {
+        alert('Could not check Paystack. Please try again later.');
+      }
     }
 
     // Accept either { transactions: [...] } or { data: [...] } / a bare array,
@@ -440,6 +462,9 @@
         }
 
         clearLedgerError();
+        const linkWarning = document.getElementById('linkWarning');
+        linkWarning.textContent = payload.warning || '';
+        linkWarning.classList.toggle('hidden', !payload.warning);
         transactions = extractTransactions(payload).map(t => ({
           ...t,
           customer: t.customer || t.customer_email || 'unknown@customer',

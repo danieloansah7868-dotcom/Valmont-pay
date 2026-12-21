@@ -175,5 +175,12 @@ const legacy = await get('/api/v1/merchant/dashboard');
 check(legacy.data.balance === 0 && legacy.data.transactions.length === 1,
   'the legacy dashboard endpoint reads the same safe PENDING ledger');
 
+const platformInit = await post('/api/v1/transaction/initialize', {
+  email: 'platform@example.com', amount: 20
+});
+const platformLink = await get('/api/transaction/access/' + encodeURIComponent(platformInit.data.access_code));
+check(platformLink.data.merchant_display_name === 'Valmont-Pay', 'manual links use Valmont Pay branding');
+check(!platformLink.data.merchant, 'manual links do not route through another tenant');
+
 console.log(failures === 0 ? '\nAll checks passed.' : `\n${failures} check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

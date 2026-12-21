@@ -15,6 +15,7 @@
 import supabaseModule from '../lib/supabase.js';
 import transactionStore from '../lib/transaction-store.js';
 import adminAuthModule from '../lib/admin-auth.js';
+import dashboardLinks from '../lib/dashboard-links.js';
 
 const { isSupabaseConfigured, missingSupabaseEnvMessage, supabaseConfigState } = supabaseModule;
 const { saveTransaction, fetchTransactions, buildLedgerPayload } = transactionStore;
@@ -72,8 +73,10 @@ export default async function handler(req, res) {
       });
     }
 
-    const payload = buildLedgerPayload(result.transactions);
+    const links = await dashboardLinks.mergeDashboardLinks(result.transactions);
+    const payload = buildLedgerPayload(links.transactions);
     return res.status(200).json({
+      warning: links.warning,
       success: true,
       status: true,
       source: 'supabase',

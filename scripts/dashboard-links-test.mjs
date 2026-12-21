@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { mergeDashboardLinks } = require('../lib/dashboard-links');
+const links = [{ reference: 'a', amount: 10, email: 'test@example.org', tenant_key: null, merchant_display_name: 'Valmont-Pay', created_at: '2026-01-01' }, { reference: 'b', amount: 20, tenant_key: 'valmont-gadget', created_at: '2026-01-02' }];
+const client = { from: () => ({ select: () => ({ order: async () => ({ data: links, error: null }) }) }) };
+const result = await mergeDashboardLinks([{reference:'a', merchant:'Valmont-Pay', amount:10, status:'SUCCESS'}], client);
+assert.equal(result.transactions.length, 2);
+assert.equal(result.transactions.find(t => t.reference === 'a').status, 'SUCCESS');
+assert.equal(result.transactions.find(t => t.reference === 'b').status, 'PENDING');
+assert.equal(result.transactions.find(t => t.reference === 'b').tenant_key, 'valmont-gadget');
+assert.equal(result.transactions.find(t => t.reference === 'b').link_only, true);
+const failure = await mergeDashboardLinks([], {from: () => {throw new Error('offline');}});
+assert.ok(failure.warning);
+console.log('Dashboard link merge tests passed');
