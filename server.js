@@ -1730,7 +1730,9 @@ app.get('/api/transaction/access/:access_code', rateLimit.limit('access-code', {
     return res.status(400).json({ status: false, message: 'Access code is required' });
   }
 
-  const resolved = await paymentLinkStore.resolvePaymentLink(access_code);
+  // Another serverless instance may have saved a Paystack checkout since this
+  // process cached the link. Read durable state when rendering the link again.
+  const resolved = await paymentLinkStore.resolvePaymentLink(access_code, { fresh: true });
   const payment = resolved.payment;
   if (!payment) {
     return res.status(404).json({ status: false, message: 'Invalid or expired access code' });

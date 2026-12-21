@@ -876,7 +876,10 @@
         const reference = data.reference || data.data?.reference || paymentData.reference;
 
         if ((data.status || data.success) && gatewayAccessCode) {
+          if (paymentData) paymentData.paystack_access_code = gatewayAccessCode;
           openEmbeddedCheckout(gatewayAccessCode, reference);
+        } else if (data.code === 'PAYMENT_ALREADY_COMPLETED') {
+          confirmPaymentOnPage(reference);
         } else {
           alert(data.message || data.error || 'Unable to start secure checkout. Please try again.');
           resetPayButton();
