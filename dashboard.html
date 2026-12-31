@@ -226,24 +226,36 @@
 
       <p class="text-xs text-gray-400 mb-3">All businesses are shown. Pending links are not proof of payment; check Paystack for the latest status. Paystack-only transactions may not appear here.</p>
       <p id="linkWarning" class="hidden text-xs text-amber-300 mb-3"></p>
-      <!-- Table Header -->
-      <div class="grid grid-cols-5 gap-4 text-[10px] text-gray-400 font-extrabold uppercase tracking-wider border-b border-[#142850] pb-2.5 px-3">
-        <span>Reference</span>
-        <span>Customer Email</span>
-        <span>Amount (GHS)</span>
-        <span>Payment Channel</span>
-        <span class="text-right">Payment Status</span>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-5" aria-label="Transaction filters">
+        <label class="text-[10px] uppercase text-gray-400 font-bold">Search reference or customer
+          <input id="ledgerSearch" type="search" placeholder="Search transactions" oninput="renderDashboard()" class="mt-1 w-full bg-[#050d24] border border-[#294065] rounded-md p-2.5 text-sm text-white normal-case" />
+        </label>
+        <label class="text-[10px] uppercase text-gray-400 font-bold">Status
+          <select id="ledgerStatus" onchange="renderDashboard()" class="mt-1 w-full bg-[#050d24] border border-[#294065] rounded-md p-2.5 text-sm text-white normal-case"><option value="">All statuses</option><option value="success">Successful</option><option value="pending">Pending</option><option value="abandoned">Abandoned</option><option value="failed">Failed</option><option value="other">Other</option></select>
+        </label>
+        <label class="text-[10px] uppercase text-gray-400 font-bold">Business
+          <select id="ledgerMerchant" onchange="renderDashboard()" class="mt-1 w-full bg-[#050d24] border border-[#294065] rounded-md p-2.5 text-sm text-white normal-case"><option value="">All businesses</option></select>
+        </label>
+        <label class="text-[10px] uppercase text-gray-400 font-bold">From date
+          <input id="ledgerFrom" type="date" onchange="renderDashboard()" class="mt-1 w-full bg-[#050d24] border border-[#294065] rounded-md p-2.5 text-sm text-white normal-case" />
+        </label>
+        <label class="text-[10px] uppercase text-gray-400 font-bold">To date
+          <input id="ledgerTo" type="date" onchange="renderDashboard()" class="mt-1 w-full bg-[#050d24] border border-[#294065] rounded-md p-2.5 text-sm text-white normal-case" />
+        </label>
       </div>
-
-      <!-- Injected Rows list. Starts EMPTY - real payments are injected here. -->
-      <div class="divide-y divide-[#142850] text-[13px] font-medium" id="ledgerRows"></div>
-
-      <!-- Empty state: shown whenever the ledger has no transactions -->
-      <div id="ledgerEmptyState" class="py-12 text-center">
+      <div class="flex flex-wrap justify-between gap-2 mb-3 text-xs text-gray-400"><span>Newest first · Dates shown in your local time</span><button type="button" onclick="clearLedgerFilters()" class="text-orange-300 underline">Clear filters</button></div>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[850px] text-left text-sm">
+          <thead class="text-[10px] uppercase tracking-wider text-gray-400 border-b border-[#294065]"><tr><th scope="col" class="p-3">Date</th><th scope="col" class="p-3">Reference / business</th><th scope="col" class="p-3">Customer</th><th scope="col" class="p-3">Amount</th><th scope="col" class="p-3">Channel</th><th scope="col" class="p-3 text-right">Status</th></tr></thead>
+          <tbody id="ledgerRows" class="divide-y divide-[#142850]"></tbody>
+        </table>
+      </div>
+      <div id="ledgerEmptyState" class="py-12 text-center hidden">
         <div class="text-3xl mb-3 opacity-40">🧾</div>
         <p class="text-gray-300 text-[13px] font-bold">No transactions yet. Real payments will appear here.</p>
         <p class="text-gray-500 text-[11px] font-medium mt-1.5">Generate a payment link above to take your first live payment.</p>
       </div>
+      <p id="ledgerNoMatches" class="hidden py-10 text-center text-sm text-gray-400">No transactions match these filters. Try changing or clearing them.</p>
 
     </div>
 
@@ -292,11 +304,58 @@
         .replace(/'/g, '&#39;');
     }
 
-    function statusClassFor(status) {
+    function statusGroup(status) {
       const s = String(status || '').toUpperCase();
-      if (isSuccessful({ status: s })) return 'bg-orange-950/40 text-[#f68b1e] border-orange-900/30';
-      if (s === 'PENDING') return 'bg-amber-950 text-amber-400 border-amber-900';
-      return 'bg-red-950 text-red-400 border-red-900';
+      if (isSuccessful({ status: s })) return 'success';
+      if (s.startsWith('PENDING')) return 'pending';
+      if (s === 'ABANDONED') return 'abandoned';
+      if (s === 'FAILED') return 'failed';
+      return 'other';
+    }
+
+    function statusClassFor(status) {
+      return ({ success: 'bg-emerald-950 text-emerald-300 border-emerald-800',
+        pending: 'bg-blue-950 text-blue-300 border-blue-800',
+        abandoned: 'bg-orange-950 text-orange-300 border-orange-800',
+        failed: 'bg-red-950 text-red-300 border-red-800',
+        other: 'bg-slate-800 text-slate-300 border-slate-600' })[statusGroup(status)];
+    }
+
+    function updateMerchantFilter() {
+      const select = document.getElementById('ledgerMerchant');
+      const selected = select.value;
+      const names = [...new Set(transactions.map(t => t.merchant || 'Valmont-Pay'))].sort((a, b) => a.localeCompare(b));
+      select.innerHTML = '<option value="">All businesses</option>' + names.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
+      if (names.includes(selected)) select.value = selected;
+    }
+
+    function localDateKey(timestamp) {
+      const date = new Date(timestamp);
+      if (!timestamp || Number.isNaN(date.getTime())) return '';
+      return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+    }
+
+    function filteredLedger() {
+      const search = document.getElementById('ledgerSearch').value.trim().toLowerCase();
+      const status = document.getElementById('ledgerStatus').value;
+      const merchant = document.getElementById('ledgerMerchant').value;
+      const from = document.getElementById('ledgerFrom').value;
+      const to = document.getElementById('ledgerTo').value;
+      return transactions.map((t, index) => ({ t, index })).filter(({ t }) => {
+        const day = localDateKey(t.timestamp);
+        return (!search || [t.reference, t.customer, t.merchant].some(v => String(v || '').toLowerCase().includes(search))) &&
+          (!status || statusGroup(t.status) === status) && (!merchant || (t.merchant || 'Valmont-Pay') === merchant) &&
+          (!from || (day && day >= from)) && (!to || (day && day <= to));
+      }).sort((a, b) => {
+        const aTime = a.t.timestamp ? Date.parse(a.t.timestamp) : NaN;
+        const bTime = b.t.timestamp ? Date.parse(b.t.timestamp) : NaN;
+        return (Number.isFinite(bTime) ? bTime : -Infinity) - (Number.isFinite(aTime) ? aTime : -Infinity) || a.index - b.index;
+      });
+    }
+
+    function clearLedgerFilters() {
+      ['ledgerSearch', 'ledgerStatus', 'ledgerMerchant', 'ledgerFrom', 'ledgerTo'].forEach(id => { document.getElementById(id).value = ''; });
+      renderDashboard();
     }
 
     // Plain-English gloss for the Paystack decline strings merchants ask about
@@ -335,7 +394,7 @@
       const hint = failureHintFor(reason);
       const title = hint ? `${reason} \u2014 ${hint}` : reason;
       return `
-            <p class="mt-1 text-[10px] leading-snug text-red-300/80 truncate max-w-[190px] ml-auto" title="${escapeHtml(title)}">${escapeHtml(reason)}</p>`;
+            <p class="mt-1 text-[10px] leading-snug ${String(t.status || '').toUpperCase() === 'ABANDONED' ? 'text-orange-300/80' : 'text-red-300/80'} break-words max-w-[220px] ml-auto" title="${escapeHtml(title)}">${escapeHtml(reason)}</p>`;
     }
 
     function renderDashboard() {
@@ -354,30 +413,24 @@
 
       currentBalance = calculateBalance(transactions);
       document.getElementById('walletBalance').textContent = `GH\u20b5 ${formatMoney(currentBalance)}`;
-      document.getElementById('ledgerCount').textContent =
-        `${transactions.length} Transaction${transactions.length === 1 ? '' : 's'} logged`;
-
-      // Empty ledger -> no rows at all, just the "No transactions yet" message.
-      if (!transactions.length) {
-        ledgerRows.innerHTML = '';
-        emptyState.classList.remove('hidden');
-        return;
-      }
-
-      emptyState.classList.add('hidden');
-      ledgerRows.innerHTML = transactions.map((t, index) => `
-        <div class="grid grid-cols-5 gap-4 py-3.5 px-3 items-center border-b border-[#142850]/50 hover:bg-[#0d1e3d]/30 transition duration-150">
-          <span class="font-black text-gray-300 break-all">${escapeHtml(t.reference)}<span class="block text-[10px] font-semibold text-gray-400 mt-1">${escapeHtml(t.merchant || 'Valmont-Pay')}</span></span>
-          <span class="text-gray-400 truncate">${escapeHtml(t.customer)}</span>
-          <span class="font-bold text-gray-200">GH\u20b5 ${formatMoney(t.amount)}</span>
-          <span class="text-gray-400 font-semibold">${escapeHtml(t.channel)}</span>
-          <div class="text-right">
-            <span class="inline-block px-2.5 py-0.5 rounded-[4px] text-[10px] font-black border uppercase ${statusClassFor(t.status)}">${escapeHtml(t.status)}</span>
+      const rows = filteredLedger();
+      document.getElementById('ledgerCount').textContent = `${rows.length} of ${transactions.length} transactions`;
+      emptyState.classList.toggle('hidden', transactions.length > 0);
+      document.getElementById('ledgerNoMatches').classList.toggle('hidden', !transactions.length || rows.length > 0);
+      ledgerRows.innerHTML = rows.map(({ t, index }) => {
+        const date = t.timestamp ? new Date(t.timestamp) : null;
+        const dateText = date && !Number.isNaN(date.getTime()) ? date.toLocaleString() : 'Date unavailable';
+        return `<tr class="hover:bg-[#0d1e3d]/40 align-top">
+          <td class="p-3 text-gray-400 whitespace-nowrap">${escapeHtml(dateText)}</td>
+          <td class="p-3"><span class="font-bold text-gray-200 break-all">${escapeHtml(t.reference)}</span><span class="block text-xs text-gray-400 mt-1">${escapeHtml(t.merchant || 'Valmont-Pay')}</span></td>
+          <td class="p-3 text-gray-400 break-all">${escapeHtml(t.customer)}</td>
+          <td class="p-3 font-bold text-gray-100 whitespace-nowrap">GH\u20b5 ${formatMoney(t.amount)}</td>
+          <td class="p-3 text-gray-400">${escapeHtml(t.channel)}</td>
+          <td class="p-3 text-right"><span class="inline-block px-2.5 py-1 rounded-md text-[10px] font-black border uppercase ${statusClassFor(t.status)}">${escapeHtml(t.status)}</span>
             ${renderFailureReason(t)}
-            ${t.has_link ? `<button type="button" onclick="checkLinkStatus(${index})" class="block ml-auto mt-1 text-[10px] text-orange-300 underline">Check Paystack</button>` : ''}
-          </div>
-        </div>
-      `).join('');
+            ${t.has_link ? `<button type="button" onclick="checkLinkStatus(${index})" class="block ml-auto mt-2 text-xs text-orange-300 underline">Check Paystack</button>` : ''}
+          </td></tr>`;
+      }).join('');
     }
 
     async function checkLinkStatus(index) {
@@ -476,6 +529,7 @@
           failure_reason: t.failure_reason || t.failureReason || ''
         }));
 
+        updateMerchantFilter();
         renderDashboard();
 
         // Prefer the server-derived balance when it is provided; it is computed

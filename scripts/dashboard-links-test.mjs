@@ -7,6 +7,7 @@ const client = { from: () => ({ select: () => ({ order: async () => ({ data: lin
 const result = await mergeDashboardLinks([{reference:'a', merchant:'Valmont-Pay', amount:10, status:'SUCCESS'}], client);
 assert.equal(result.transactions.length, 2);
 assert.equal(result.transactions.find(t => t.reference === 'a').status, 'SUCCESS');
+assert.equal(result.transactions.find(t => t.reference === 'a').timestamp, '2026-01-01', 'link date survives a transaction without a date');
 assert.equal(result.transactions.find(t => t.reference === 'b').status, 'PENDING');
 assert.equal(result.transactions.find(t => t.reference === 'b').tenant_key, 'valmont-gadget');
 assert.equal(result.transactions.find(t => t.reference === 'b').link_only, true);
